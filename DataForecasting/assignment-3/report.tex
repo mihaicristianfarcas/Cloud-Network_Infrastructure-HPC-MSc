@@ -1,0 +1,256 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}  % compiled with XeLaTeX (tectonic); the main font stays Latin Modern
+% The code uses a few symbols (≤ ≥ → × ± √ ≈) in plot titles: DejaVu Sans Mono has them.
+\setmonofont{DejaVuSansMono.ttf}[Scale=MatchLowercase, BoldFont=DejaVuSansMono-Bold.ttf]
+\usepackage[margin=22mm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlist[itemize]{topsep=2pt, itemsep=2pt, parsep=0pt}
+\lstset{language=Python, basicstyle=\ttfamily\footnotesize, breaklines=true,
+        commentstyle=\color{gray}, stringstyle=\color{teal!70!black}, columns=fullflexible, showstringspaces=false}
+
+% A figure that always stays exactly where it is written.
+\newcommand{\plot}[2][\textwidth]{\begin{center}\includegraphics[width=#1]{figures/#2.png}\end{center}}
+
+\begin{document}
+
+{\Large\bfseries Assignment 3: Autocorrelation, stationarity, decomposition and moving averages}\par
+{\small Data Forecasting. Python (pandas, matplotlib, statsmodels); the full code is in the appendix and in \texttt{analysis.py}.}
+
+\section*{Before we start}
+
+The three series are the ones from Assignments 1 and 2 (same CSV files):
+\begin{enumerate}[topsep=2pt, itemsep=2pt]
+  \item NVIDIA weekly adjusted close price, 312 weeks (Oct 2020 to Oct 2026).
+        Multivariate dataset (price and volume); only the price is used.
+  \item VIX monthly mean close, 108 months (Oct 2017 to Sep 2026).
+        Multivariate dataset (S\&P 500, VIX mean, VIX max); only the VIX mean is used.
+        The S\&P 500 was not picked because it behaves like the NVIDIA price (a trending price:
+        KPSS 1.50, $p \le 0.01$; after one difference 0.29, $p \ge 0.10$), so VIX makes the three series more diverse.
+  \item Euro-area real GDP index, not seasonally adjusted, 120 quarters (1996 Q3 to 2026 Q2). This is the seasonal series.
+\end{enumerate}
+
+\textbf{How to read an ACF plot.} The bar at lag $k$ is $r_k$, the correlation between the series and itself $k$ periods earlier.
+The dashed lines are at $\pm 1.96/\sqrt{T}$ ($T$ = number of observations); a bar inside them is not significantly different from zero.
+\begin{itemize}
+  \item Trend: all bars large and positive, decreasing very slowly.
+  \item Seasonality: higher bars at the seasonal lags (4, 8, 12, \dots\ for quarterly data).
+  \item Stationary series: the bars drop to about zero after a few lags.
+  \item White noise (no pattern left at all): about 95\% of the bars inside the dashed lines.
+\end{itemize}
+
+\textbf{KPSS test.} The null hypothesis is ``the series is stationary''. A small p-value ($p < 0.05$) rejects it, so the series is \emph{not} stationary;
+$p \ge 0.05$ means we can treat the series as stationary. The test is run with a constant (level stationarity) and an automatic number of lags.
+statsmodels only gives p-values between 0.01 and 0.10, so results are written as $p \le 0.01$ or $p \ge 0.10$.
+
+\textbf{Least amount of transformations.} Try the simplest step first, check it with KPSS \emph{and} with the plots, and add a step only if needed.
+KPSS mostly looks at the level (mean) of the series; it can miss a variance that grows or a seasonal pattern, so every step is also checked by eye.
+
+% =====================================================================
+\newpage
+\section{NVIDIA weekly adjusted close price}
+
+\subsection*{ACF and KPSS test}
+\plot{1a_nvda_acf}
+\begin{itemize}
+  \item The price rises from about \$13 to about \$234, mostly after 2023: a strong upward trend, with larger swings at higher prices.
+  \item ACF: all 52 bars are large and positive and decrease very slowly ($r_1 = 0.99$, $r_{13} = 0.87$, $r_{26} = 0.74$, $r_{52} = 0.51$),
+        far above the dashed lines. This is the typical ACF of a trending series: this week's price is close to the price months ago
+        simply because both lie on the same trend.
+  \item No lag stands out, so there is no seasonality.
+  \item KPSS: statistic 2.48, $p \le 0.01$, so stationarity is rejected. \textbf{Not stationary.}
+\end{itemize}
+
+\subsection*{Making it stationary}
+\plot{1b_nvda_stationary}
+\begin{itemize}
+  \item Step 1, first difference only (the weekly change in USD). KPSS 0.32, $p \ge 0.10$: the trend is gone and the test is passed.
+        But the plot shows that the weekly changes get much bigger over time (standard deviation \$1.18 in 2021, \$8.66 in 2025).
+        A stationary series needs a constant variance, so this is not enough.
+  \item Step 2, log first, then the first difference ($\times 100$, which is about the weekly \% change).
+        The log turns ``the same percentage move'' into ``the same size move'', so the spread is now about constant
+        (standard deviation 5.6\% in 2021, 6.5\% in 2025). KPSS 0.10, $p \ge 0.10$. \textbf{Stationary.}
+  \item ACF after step 2: 50 of the 52 bars are inside the dashed lines; only lags 11 ($0.12$) and 47 ($-0.14$) are just outside,
+        about what is expected by chance (5\% of 52 is 2--3). The weekly \% changes look like white noise:
+        past changes say nothing about the next one.
+  \item The log alone would not be enough either, since it only changes the scale and the trend stays. The least transformation that works is
+        \textbf{log + first difference}.
+\end{itemize}
+
+\subsection*{Moving average}
+\plot{1c_nvda_ma}
+\begin{itemize}
+  \item Order 13 (13 weeks, one quarter of a year). It is odd, so it is centred on each week without extra steps.
+  \item The MA removes the week-to-week noise but keeps the turning points: the rise in 2021, the fall in 2022, the strong rise from 2023 and the dips in mid-2024 and early 2025.
+  \item A higher order would give a smoother line, but it would flatten these dips and react later to turning points; a much lower order would still follow the noise.
+  \item The MA is missing for the first and last 6 weeks, because it needs 6 weeks on each side.
+\end{itemize}
+
+% =====================================================================
+\newpage
+\section{VIX monthly mean close}
+
+\subsection*{ACF and KPSS test}
+\plot{2a_vix_acf}
+\begin{itemize}
+  \item No trend: VIX keeps returning to about 15--20. There are sudden spikes (the biggest in March 2020, 57.7), and a higher level from 2020 to 2022.
+  \item ACF: $r_1 = 0.67$, $r_2 = 0.42$, $r_3 = 0.30$, then it drops quickly. A few bars up to lag 7 are just above the dashed line (0.19),
+        and from lag 8 on all bars are inside it. VIX only ``remembers'' a few months, the typical ACF of a stationary series.
+  \item Nothing at lag 12 ($r_{12} = -0.12$), so there is no yearly seasonality.
+  \item KPSS: statistic 0.19, $p \ge 0.10$, so stationarity is not rejected. \textbf{Stationary.}
+  \item No transformation is needed: the least amount of transformations here is none. A log is not needed either,
+        since the spread does not grow over time.
+\end{itemize}
+
+\subsection*{Moving average}
+\plot[0.85\textwidth]{2b_vix_ma}
+\begin{itemize}
+  \item Order 5 (5 months, centred). The spikes last only 1--3 months, so a 5-month window smooths them out without hiding the longer periods.
+  \item Because VIX has no trend, the MA shows the ``mood'' of the market: calmer in 2018--2019 and 2023--2024 (MA mostly between 13 and 20),
+        nervous in 2020 and again in 2022 (MA above 23 for all of 2022).
+  \item The March 2020 spike (57.7) becomes a broad hump with its top at 37.6; the 2025 and 2026 spikes become small bumps (MA up to 21.9 and 19.9).
+  \item The MA is missing for the first and last 2 months.
+\end{itemize}
+
+% =====================================================================
+\newpage
+\section{Euro-area real GDP, not seasonally adjusted (quarterly)}
+
+\subsection*{ACF and KPSS test}
+\plot{3a_gdp_acf}
+\begin{itemize}
+  \item The line shows an upward trend (from 74 to 115), a yearly saw-tooth (Q1 low, Q4 high), and the recessions of 2008--2009 and 2020 (COVID-19).
+  \item ACF: all bars large and positive, slowly decreasing from 0.93 (lag 1) to 0.39 (lag 20). The trend dominates.
+  \item The seasonality is almost hidden by the trend. It only shows as small steps: $r_4$ is as high as $r_3$ (both 0.85), and $r_8 \approx r_7$, $r_{12} \approx r_{11}$,
+        instead of falling steadily.
+  \item KPSS: statistic 1.71, $p \le 0.01$, so stationarity is rejected. \textbf{Not stationary.}
+\end{itemize}
+
+\subsection*{Making it stationary}
+\plot{3b_gdp_stationary}
+\begin{itemize}
+  \item Option A, first difference (change from the previous quarter). KPSS 0.03, $p \ge 0.10$, so the test passes, but the plot is clearly not stationary:
+        a strong saw-tooth (on average $-3.8$ in Q1 and $+3.0$ in Q4), so the mean depends on the quarter.
+        The ACF confirms it: large spikes at lags 4, 8, 12, 16, 20 (about 0.6--0.7). KPSS is not built to detect seasonality, so option A is rejected.
+  \item Option B, seasonal difference $y_t - y_{t-4}$ (change from the same quarter one year earlier). This one step removes both the trend and the seasonality.
+        The line moves around a constant level (on average $+1.4$ points per year) with no saw-tooth; the only big moves are the 2009 recession
+        and COVID ($-14.8$ in 2020 Q2, then $+14.2$ in 2021 Q2, the rebound compared with the very low 2020 Q2).
+  \item KPSS after option B: 0.08, $p \ge 0.10$. \textbf{Stationary.} The ACF drops fast: $r_1 = 0.62$, $r_2 = 0.37$, then small,
+        with a few small negative bars at lags 4--8 and none afterwards; no seasonal spikes.
+  \item Adding a first difference on top is not needed, because KPSS already passes. No log is needed either: the seasonal swing stays about the same size in index points
+        (Q4 $-$ Q1 of the same year is 5.7 points on average in 1997--2000 and 5.1 in 2022--2025, while GDP grew by half).
+        The least transformation is \textbf{one seasonal difference}.
+\end{itemize}
+
+\subsection*{Classical decomposition}
+\plot[0.92\textwidth]{3c_gdp_classical}
+\begin{itemize}
+  \item Additive model (data = trend + seasonal + remainder), because the seasonal swing does not grow with the level (see above).
+  \item Trend-cycle: the 2$\times$4 moving average (the same line as in the MA plot at the end). Smooth growth with dips in 2008--2009 and 2020.
+        The first 2 and the last 2 quarters are missing.
+  \item Seasonal: exactly the same pattern every year: Q1 $-1.79$, Q2 $-0.19$, Q3 $-0.37$, Q4 $+2.35$ points relative to the trend.
+  \item Remainder: small (mostly within $\pm 1$) except around COVID: $-8.8$ in 2020 Q2, with $+2.5$, $+1.7$ and $+2.4$ around it.
+        The moving average pulls the trend down for more than a year around 2020 Q2, so the normal quarters next to it look ``too high''.
+\end{itemize}
+
+\subsection*{STL decomposition}
+\plot[0.92\textwidth]{3d_gdp_stl}
+\begin{itemize}
+  \item STL with the default windows (seasonal 7, trend 9) and \texttt{robust=True}, so that a single unusual quarter does not bend the trend and seasonal components.
+  \item Trend-cycle: very similar to the classical one, but defined for every quarter (no missing ends) and with a much smaller dip in 2020 (lowest value 102.1 instead of 100.0).
+  \item Seasonal: the shape is the same (Q1 low, Q4 high) but it changes slowly over the years, e.g.\ the Q2 effect goes from $+0.4$ in the late 1990s to about $-0.2$ today.
+  \item Remainder: COVID is mostly one spike, $-12.1$ in 2020 Q2; the quarter after it is about zero
+        (2019 Q4 to 2020 Q3: $+1.5$, $-1.4$, $-12.1$, $0.0$).
+        The 2008--2009 recession leaves slightly larger remainders ($+1.7$, then $-2.4$), because the robust trend follows that dip less closely.
+\end{itemize}
+
+\subsection*{Comparison}
+\plot{3e_gdp_compare}
+\begin{itemize}
+  \item Trend (top): the two trends are almost the same in normal years. They differ in the crises: in 2020 the classical trend drops to 100.0 and the STL trend only to 102.1.
+        STL also covers the first and last quarters.
+  \item Seasonal (middle, one panel per quarter): classical gives a flat line (one fixed value per quarter for all 30 years), while STL lets the effect drift.
+        Both agree on the big picture (Q1 about $-2$, Q4 about $+2$), but STL shows that Q2 lost its small positive effect after about 2010 and that Q3 moved from $-1.0$ (2006) to $+0.3$ (2021).
+  \item Remainder (bottom): about the same size in normal years. Around COVID (2019 Q4 to 2020 Q3) classical gives $+2.5$, $+1.7$, $-8.8$, $+2.4$:
+        the shock is spread over several quarters, and 2020 Q1, when GDP had already started to fall, even gets a positive remainder.
+        STL gives $+1.5$, $-1.4$, $-12.1$, $0.0$: most of the shock stays in 2020 Q2, which is where it belongs, since it was a one-off event, not a change in trend.
+  \item Overall: STL is more flexible (seasonality can change, no missing ends, robust to outliers). The classical decomposition is simpler,
+        but it assumes the seasonal pattern never changes, and one outlier affects the trend and the remainders around it.
+\end{itemize}
+
+\subsection*{Autocorrelation of the remainders}
+\plot[0.9\textwidth]{3f_gdp_remainder_acf}
+\begin{itemize}
+  \item A good decomposition leaves a remainder that looks like white noise (no bars outside the dashed lines).
+  \item Classical: two significant negative bars, $r_1 = -0.26$ and $r_2 = -0.30$ (dashed lines at $\pm 0.18$). Neighbouring quarters are still linked,
+        so some structure is left in the remainder (e.g.\ COVID spread over several quarters, and a fixed seasonal pattern that cannot follow the changes STL found).
+  \item STL: no bar outside the dashed lines (the largest is $r_1 = 0.16$). The remainder looks like white noise, so STL captured the trend and seasonality better.
+  \item Caveat: the single COVID value ($-12.1$) makes the STL remainder's variance large, which makes the other correlations look small.
+        Using only the quarters up to 2019 Q3 (before COVID), the STL remainder has $r_1 = 0.49$ (from the 2008--2009 recession), and the classical one has $r_2 = -0.36$ and $r_4 = 0.33$.
+        So neither remainder is perfect white noise, but STL's is the cleaner of the two over the full series.
+\end{itemize}
+
+\subsection*{Moving average}
+\plot[0.85\textwidth]{3g_gdp_ma}
+\begin{itemize}
+  \item Order 2$\times$4: a 4-MA followed by a 2-MA, so the result is centred on a quarter.
+        It averages exactly one year (weights $\tfrac18, \tfrac14, \tfrac14, \tfrac14, \tfrac18$), so each quarter counts equally,
+        the seasonal saw-tooth cancels out, and only the trend-cycle is left.
+  \item This is the suitable order for quarterly data: an odd order such as 3 or 5 would not cover exactly one year, and the saw-tooth would stay.
+  \item The MA shows steady growth to 2008, the 2008--2009 recession, flat GDP around 2012--2013, the COVID dip (lowest 100.0 in 2020 Q3, spread over about a year) and the recovery after it.
+  \item It is the same line as the classical trend; the first 2 and last 2 quarters are missing.
+\end{itemize}
+
+% =====================================================================
+\newpage
+\section{Summary}
+
+\begin{center}\small
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Series & KPSS, original & Transformation & KPSS, after & MA \\
+\midrule
+NVIDIA price  & 2.48, $p \le 0.01$: not stationary & log + first difference         & 0.10, $p \ge 0.10$ & 13-week \\
+VIX mean      & 0.19, $p \ge 0.10$: stationary     & none                           & ---                & 5-month \\
+GDP (NSA)     & 1.71, $p \le 0.01$: not stationary & seasonal difference (lag 4)    & 0.08, $p \ge 0.10$ & 2$\times$4 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+  \item The two trending series (NVIDIA and GDP) have ACFs that decrease very slowly. VIX and all the transformed series have ACFs that drop to about zero within a few lags.
+  \item The least amount of transformation is different for each series: none for VIX, one seasonal difference for GDP, log + first difference for NVIDIA.
+  \item KPSS alone is not enough. It accepted the plain first difference of NVIDIA (whose variance still grows) and the first difference of GDP (still seasonal).
+        The line plot and the ACF had to be checked too.
+  \item For the seasonal GDP series, STL gave a better decomposition than the classical method: it lets the seasonal pattern change, keeps most of the COVID shock in a single quarter,
+        and over the full series leaves a remainder that looks like white noise (the classical remainder has significant autocorrelation at lags 1 and 2).
+  \item Moving averages: an odd order is enough for the non-seasonal series (13 weeks, 5 months); for the quarterly series the order has to match the season (2$\times$4) to remove the seasonality.
+\end{itemize}
+
+% =====================================================================
+\newpage
+\appendix
+\section*{Appendix: code}
+
+How to run, from the assignment folder:
+\begin{itemize}
+  \item \texttt{pip install -r requirements.txt}
+  \item \texttt{python analysis.py}
+\end{itemize}
+The script reads the three CSV files, prints the KPSS results and saves all the plots in \texttt{figures/}.
+
+\subsection*{\texttt{analysis.py}}
+\lstinputlisting{analysis.py}
+
+\subsection*{Output of \texttt{analysis.py}}
+\lstinputlisting[language={}]{output.txt}
+
+\end{document}
