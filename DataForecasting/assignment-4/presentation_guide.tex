@@ -1,0 +1,387 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}  % compiled with XeLaTeX (tectonic)
+\usepackage[margin=22mm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlist[itemize]{topsep=2pt, itemsep=2pt, parsep=0pt}
+\setlist[enumerate]{topsep=2pt, itemsep=2pt, parsep=0pt}
+
+% "Say:" lines: what to say out loud while a figure is on screen.
+\newcommand{\say}[1]{\par\smallskip\noindent\colorbox{gray!12}{\parbox{\dimexpr\linewidth-2\fboxsep}{\textbf{Say:} #1}}\par\smallskip}
+% A glossary entry.
+\newcommand{\term}[1]{\par\medskip\noindent\textbf{#1}\ }
+
+\begin{document}
+
+{\Large\bfseries Assignment 4: presenter's guide}\par
+{\small Everything needed to present \texttt{report.pdf} live: the story, a step-by-step script, every term explained, the decisions and why, likely questions, and the key numbers.}
+
+\tableofcontents
+
+% =====================================================================
+\section{The story in one minute}
+
+\say{For each of my three series I did five things. First I described the series with numbers: the autocorrelation features
+and the strength of the trend and of the seasonality. Then I split each series in time into a training part and a test part,
+built the simple baseline forecasting methods on the training part and checked their forecasts on the test part with four error measures.
+I picked the best method, and finally I checked its residuals, the errors it makes on the training data, to see whether it really captured the pattern in the data.}
+
+The three results to remember:
+\begin{itemize}
+  \item \textbf{NVIDIA} (strong trend): \textbf{drift} wins, and its residuals are white noise, so it is a good model.
+  \item \textbf{VIX} (no trend, short memory): \textbf{naive} wins (but all three methods are close), and its residuals are white noise, so it is a good model.
+  \item \textbf{GDP} (strong trend + seasonality): \textbf{drift} wins on the test set, but its residuals still contain the seasonality (Ljung-Box $p < 0.001$),
+        so it is \emph{not} a good model. The lesson: the most accurate baseline is not automatically a good model; the two checks answer different questions.
+\end{itemize}
+
+% =====================================================================
+\section{Step-by-step script (follow the report page by page)}
+
+\subsection*{Page 1--2: ``Before we start''}
+\say{I used the same three series as in the previous assignments. Two of them come from multivariate datasets, so I took one variable from each:
+the NVIDIA price and the VIX monthly mean. The third one, euro-area GDP, is the seasonal one, with period 4 because it is quarterly.}
+Then point at the definitions only briefly; they are explained again where they are used.
+
+\subsection*{For every series, the same five figures}
+
+\textbf{(a) Features figure: three ACF panels.}
+Left: ACF of the data. Middle: ACF of the first difference. Right: ACF of the second difference. Each panel title shows the two features read from it.
+\say{acf1 is the first bar. acf10 is the sum of the squares of the first ten bars, so it says how much autocorrelation there is in total; it is between 0 and 10.
+I compute both for the data, for the first difference and for the second difference: that is 6 features. For the seasonal series there is a 7th one:
+the autocorrelation at the first seasonal lag, here lag 4 (the dark bar).}
+
+\textbf{(b) Strength figure: data with trend, (seasonal,) remainder.}
+\say{The strength of the trend compares the remainder with the trend plus remainder. If the remainder is tiny compared with the movement of the trend, the strength is close to one.
+For GDP I get the components from STL. NVIDIA and VIX have no season, so there the trend is just a LOESS smooth of the data, which is what STL does for the trend part.}
+
+\textbf{(c) Forecast figure: two panels.}
+Top: the whole series, the test set shaded grey, the forecasts of each method. Bottom: a zoom on the test set, with each method labelled at the end of its line. Under it: the table of the four measures.
+\say{The methods only saw the white part. The grey part is the test set. Here we can see which forecast stays closest to the real data;
+the table confirms it with two scale-dependent measures, RMSE and MAE, and two scale-independent ones, MAPE and MASE.}
+
+\textbf{(d) Residual figure: three panels.}
+Top: residuals over time. Bottom left: their ACF. Bottom right: their histogram. The Ljung-Box result is in the title.
+\say{Now I check the best method on the training data. A good method leaves residuals with mean zero and no autocorrelation.
+The ACF shows the bars one by one; the Ljung-Box test checks the first $l$ bars together. A p-value above 0.05 means the residuals look like white noise.}
+
+\textbf{(e) Fitted-values figure: two panels.}
+Top: the whole training set with the fitted values. Bottom: a zoom on its end, where the dots are the real values.
+\say{The fitted value at time $t$ is what the method would have forecast for $t$ using the values before $t$.
+For naive and drift this is basically last period's value, so the fitted line is the data moved one step to the right.}
+
+\subsection*{NVIDIA (pages 3--6): key sentences}
+\begin{enumerate}
+  \item Features: \emph{``acf1 is 0.99 and acf10 is 8.85 out of 10: a strong trend. After one difference almost nothing is left (0.11): the weekly changes are nearly random.
+        The second difference gives $r_1 = -0.53$, which is over-differencing: one difference is enough.''}
+  \item Strength: \emph{``$F_T = 0.97$, a very strong trend. No season, so no seasonal strength.''}
+  \item Forecasts: \emph{``Training until October 2025, test the last 52 weeks. Seasonal naive is not suitable, there is no season. The mean is useless for a trend (\$59 against prices near \$200).
+        Drift wins on all four measures: it keeps going up by 67 cents a week, like the training data did.''}
+  \item Residuals: \emph{``Mean zero, no significant bar in the first ten lags, Ljung-Box $p = 0.25$: white noise, so it is a good model.
+        The variance grows a lot over time and the histogram has long tails, so prediction intervals would be unreliable, but those two properties are only `nice to have'.''}
+  \item Fitted: \emph{``The data shifted one week, plus 67 cents. Always one week late at turning points.''}
+\end{enumerate}
+
+\subsection*{VIX (pages 7--10): key sentences}
+\begin{enumerate}
+  \item Features: \emph{``acf1 is 0.67 but acf10 is only 0.88, ten times less than NVIDIA: VIX only remembers a few months, it is stationary.''}
+  \item Strength: \emph{``$F_T = 0.38$, a weak trend: there is no long-term direction, only calm and nervous periods.''}
+  \item Forecasts: \emph{``Test = the last two years. Naive wins on all four measures, but the three methods are close, because the spikes dominate all of them.
+        The drift goes up only because the first month of the data happened to be very calm.''}
+  \item Residuals: \emph{``The residuals are just the monthly changes. Mean 0.09, all ACF bars inside, Ljung-Box $p = 0.23$: white noise, a good model. One huge residual in March 2020 (COVID), so not normal.''}
+  \item Fitted: \emph{``Each fitted value is last month's value. Naive has no parameters, so these are real forecasts.''}
+\end{enumerate}
+
+\subsection*{GDP (pages 11--15): key sentences}
+\begin{enumerate}
+  \item Features: \emph{``Seven features, because it is seasonal. season\_acf1 = $r_4$ = 0.85. After the first difference a lot of autocorrelation is left (2.23), with spikes at lags 4 and 8:
+        that is the seasonality, which the first difference does not remove.''}
+  \item Strength: \emph{``$F_T = 0.99$, $F_S = 0.59$. The seasonality is clear but small, about $\pm 2$ points, and the COVID quarter, which robust STL puts entirely in the remainder, makes the remainder variance large and lowers $F_S$.''}
+  \item Split: \emph{``I did not cut exactly at 80\%, because that would end the training set on 2020 Q2, the COVID low. Every naive-type forecast would start from the worst quarter in thirty years.
+        So the test set is the last four years, after the recovery.''}
+  \item Forecasts: \emph{``All four methods are suitable. Seasonal naive has the right shape but no growth; drift has the growth but no shape. Over these four years growth mattered more, so drift wins on all four measures.''}
+  \item Residuals: \emph{``But look at the residuals: big bars at lags 4, 8, 12, 16, 20, and Ljung-Box $p < 0.001$. The seasonality is still in the residuals, so this is not a good model, even though it is the best baseline.
+        It could be improved with a method that combines the drift for the trend with the seasonal naive for the season, like forecasting with decomposition from Lecture 7.''}
+  \item Fitted: \emph{``The fitted values follow the trend but the saw-tooth is one quarter out of step.''}
+\end{enumerate}
+
+\subsection*{Summary (page 16)}
+\say{The features separate the series: trend for NVIDIA and GDP, short memory for VIX, seasonality for GDP. The best baseline follows that: drift for trends, naive without a trend.
+And the residual check is a different question from the accuracy check: for GDP the most accurate baseline still misses the season.}
+
+% =====================================================================
+\section{Glossary: every term, explained}
+
+\subsection{Basic time series terms}
+
+\term{Time series, observation, $T$.} A sequence of values measured at regular times: $y_1, y_2, \dots, y_T$. $T$ is the number of observations (in a test or formula: of the training set, or of the residuals).
+
+\term{Frequency, period, seasonal period $m$.} Weekly, monthly, quarterly data. The seasonal period $m$ is the number of observations in one seasonal cycle: $m = 4$ for quarterly data with a yearly pattern, $m = 12$ for monthly data.
+
+\term{Lag.} ``$k$ periods earlier''. Lag 1 of a quarterly series is the previous quarter; lag 4 is the same quarter one year earlier.
+
+\term{Trend.} A long-term increase or decrease (NVIDIA, GDP).
+
+\term{Seasonality.} A pattern that repeats with a fixed, known period (GDP: Q1 low, Q4 high, every year).
+
+\term{Stationary.} The statistical properties (mean, variance, autocorrelation) do not change over time: no trend, no seasonality, constant variance (Assignment 3: VIX is stationary, NVIDIA and GDP are not).
+
+\term{White noise.} A series of values that are independent of each other, with mean zero and constant variance: nothing to predict. Its ACF bars are all (about 95\% of them) inside the dashed bounds.
+
+\term{Variance.} The average squared distance from the mean: how much a series moves around. $\operatorname{Var}(x) = \frac{1}{n-1}\sum (x_i - \bar x)^2$.
+
+\subsection{Autocorrelation and the features}
+
+\term{Autocorrelation $r_k$.} The correlation between the series and itself $k$ periods earlier:
+\[ r_k = \frac{\sum_{t=k+1}^{T} (y_t - \bar y)(y_{t-k} - \bar y)}{\sum_{t=1}^{T} (y_t - \bar y)^2}. \]
+Between $-1$ and $1$. Close to 1: high values follow high values. Negative: high values are followed by low values.
+
+\term{ACF plot.} One bar per lag $k$, height $r_k$. Dashed lines at $\pm 1.96/\sqrt{T}$: a bar inside them is not significantly different from zero (at the 5\% level).
+Trend: all bars high, decreasing slowly. Seasonality: higher bars at the seasonal lags ($m, 2m, \dots$). Stationary: bars drop to zero quickly. White noise: all bars inside.
+
+\term{First difference.} $y_t' = y_t - y_{t-1}$, the change from one period to the next. Removes a trend.
+
+\term{Second difference.} The first difference of the first difference: $y_t'' = y_t' - y_{t-1}' = y_t - 2y_{t-1} + y_{t-2}$.
+
+\term{Seasonal difference.} $y_t - y_{t-m}$, the change from the same season one year earlier. Removes seasonality (and the trend). Used in Assignment 3, not one of the features.
+
+\term{Feature.} A single number that describes a property of a time series (mean, $r_1$, trend strength, \dots). Useful to compare or sort many series.
+
+\term{The 7 autocorrelation features.} (Lecture 6, \texttt{feat\_acf} in R):
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Feature & Meaning \\
+\midrule
+\texttt{acf1}        & $r_1$ of the data \\
+\texttt{acf10}       & $r_1^2 + \dots + r_{10}^2$ of the data \\
+\texttt{diff1\_acf1}  & $r_1$ of the first difference \\
+\texttt{diff1\_acf10} & sum of squares of the first 10 $r_k$ of the first difference \\
+\texttt{diff2\_acf1}  & $r_1$ of the second difference \\
+\texttt{diff2\_acf10} & sum of squares of the first 10 $r_k$ of the second difference \\
+\texttt{season\_acf1} & $r_m$ of the data, the autocorrelation at the first seasonal lag (seasonal series only) \\
+\bottomrule
+\end{tabular}
+\end{center}
+\textbf{Why squares in acf10?} So that positive and negative correlations do not cancel out; it measures the total amount. Maximum 10 (all ten $r_k = \pm 1$).
+
+\textbf{Over-differencing.} If a series is already white noise and is differenced again, the result has $r_1 = -0.5$ exactly
+(because $x_t - x_{t-1}$ and $x_{t-1} - x_{t-2}$ share $x_{t-1}$ with opposite signs). So a \texttt{diff2\_acf1} around $-0.5$ (NVIDIA $-0.53$, VIX $-0.47$) says: the second difference was one too many.
+
+\subsection{Decomposition and strength}
+
+\term{Additive decomposition.} $y_t = T_t + S_t + R_t$: trend-cycle + seasonal + remainder. Used when the seasonal swing does not grow with the level (true for GDP, Assignment 3).
+
+\term{Seasonally adjusted data.} $T_t + R_t = y_t - S_t$: the data without the season.
+
+\term{Detrended data.} $S_t + R_t = y_t - T_t$: the data without the trend.
+
+\term{STL.} ``Seasonal and Trend decomposition using LOESS''. Repeatedly smooths the data with LOESS to get the trend and the seasonal component; the seasonal pattern may change slowly over time.
+\textbf{Robust} STL gives less weight to outliers (COVID), so they end up in the remainder instead of bending the trend and the season.
+
+\term{LOESS (local regression).} To get the smooth value at time $t$, fit a straight line through the nearby observations (the \emph{window}), giving more weight to the closest ones, and take the value of that line at $t$.
+A wider window gives a smoother trend. For NVIDIA and VIX I used about two years (101 weeks, 23 months), the trend window STL uses by default for a yearly season (for GDP STL uses 9 quarters).
+
+\term{Strength of the trend $F_T$.}
+$F_T = \max\bigl(0,\ 1 - \operatorname{Var}(R_t) / \operatorname{Var}(T_t + R_t)\bigr)$.
+Compares the remainder with the seasonally adjusted data. Strong trend: the seasonally adjusted data moves much more than the remainder, so the ratio is small and $F_T \approx 1$. No trend: $T_t + R_t$ is almost only $R_t$, ratio $\approx 1$, $F_T \approx 0$.
+The $\max(0, \dots)$ only stops it from going negative.
+
+\term{Strength of the seasonality $F_S$.}
+$F_S = \max\bigl(0,\ 1 - \operatorname{Var}(R_t) / \operatorname{Var}(S_t + R_t)\bigr)$. The same idea with the detrended data. Close to 0: no seasonality.
+For a non-seasonal series there is no $S_t$, so $F_S$ is not computed (it would be 0).
+
+\subsection{Forecasting with baseline methods}
+
+\term{Training set / test set.} The series is cut at one date. The method is built using only the training set (before the cut) and evaluated on the test set (after the cut).
+Never shuffle: the order matters, and the test set must be in the ``future'' of the training set. Rule of thumb: test $\approx$ 20\% of the data, and at least as long as the forecast horizon you need.
+
+\term{Forecast horizon $h$.} How many steps ahead: $\hat y_{T+h|T}$ is the forecast for time $T+h$ made with the data up to $T$. The test set is forecast with $h = 1, 2, \dots$ (52 for NVIDIA, 24 for VIX, 16 for GDP).
+
+\term{Baseline (benchmark) methods.} Very simple methods; any serious method must beat them.
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}llYY@{}}
+\toprule
+Method & Forecast $\hat y_{T+h}$ & Looks like & Suitable for \\
+\midrule
+mean           & $(y_1 + \dots + y_T)/T$                     & flat line at the average      & no trend, no season \\
+naive          & $y_T$                                       & flat line at the last value   & no season; random walks, stock prices \\
+seasonal naive & $y_{T+h-m(k+1)}$, $k = \lfloor (h-1)/m \rfloor$ & the last season, repeated & seasonal data \\
+drift          & $y_T + h\,(y_T - y_1)/(T-1)$                & line through first and last value, continued & trend \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The naive method is also called a \textbf{random walk} forecast; drift is a \textbf{random walk with drift}. The drift (slope) $(y_T - y_1)/(T-1)$ is the average change per period in the training set.
+In seasonal naive, $k$ is the number of complete years in the forecast period before $T+h$; in words: the forecast for a future Q1 is the last observed Q1.
+
+\term{Fitted value $\hat y_t$.} The method's forecast of a \emph{training} value $y_t$ from the values before it ($\hat y_{t|t-1}$). Mean: $\bar y$. Naive: $y_{t-1}$. Seasonal naive: $y_{t-m}$. Drift: $y_{t-1} + \text{slope}$.
+
+\term{Are fitted values real forecasts?} Only if the method has no parameters estimated from the data (Lecture 7). Naive and seasonal naive: yes.
+Mean and drift: no, because the mean and the slope are computed with all training values, including $y_t$ and later ones.
+
+\term{Residual $e_t$.} $e_t = y_t - \hat y_t$ on the \emph{training} set (always one step ahead).
+(\emph{Innovation residuals} are the residuals on the transformed scale when a transformation such as a log is used. No transformation is used here, so they are the same.)
+
+\term{Forecast error.} $e_{T+h} = y_{T+h} - \hat y_{T+h}$ on the \emph{test} set; can be many steps ahead. Residual = training, one step; error = test, any number of steps.
+
+\subsection{Accuracy measures}
+
+\term{Scale dependent.} In the units of the data (USD, index points). Fine for comparing methods on the same series, not for comparing different series.
+\begin{itemize}
+  \item \textbf{MAE} $= \text{mean}(|e|)$: the average size of the error. A method that minimises MAE forecasts the median.
+  \item \textbf{RMSE} $= \sqrt{\text{mean}(e^2)}$: squares first, so large errors count much more (the VIX spikes). A method that minimises RMSE forecasts the mean. Always $\ge$ MAE.
+\end{itemize}
+
+\term{Scale independent.} Without units, so they can also compare different series.
+\begin{itemize}
+  \item \textbf{MAPE} $= \text{mean}(|100\,e_t/y_t|)$: the average error in \% of the actual value. Problems: undefined if $y_t = 0$, huge if $y_t$ is close to 0, needs a meaningful zero, and penalises over-forecasts more than under-forecasts.
+        (\textbf{sMAPE}, symmetric MAPE, $= \text{mean}(200\,|y_t - \hat y_t|/(y_t + \hat y_t))$, was proposed to fix the last point.) Our three series are always well above zero, so MAPE is fine.
+  \item \textbf{MASE} $= \text{mean}(|q_j|)$ with $q_j = e_j / \text{(training MAE of the one-step naive method)}$. In words: the test MAE divided by the average one-step naive error on the training set
+        (non-seasonal: $\text{mean}|y_t - y_{t-1}|$; seasonal: $\text{mean}|y_t - y_{t-m}|$). MASE $< 1$: better than that simple one-step forecast.
+        Scales here: \$2.99 (NVIDIA), 3.13 points (VIX), 2.38 points (GDP).
+\end{itemize}
+\textbf{Why can the best method have MASE $> 1$?} (NVIDIA 3.67.) The scale is a \emph{one-step} error on the training set; the test errors are 1 to 52 steps ahead, which are naturally larger.
+MASE $> 1$ does not mean ``bad'', it is used to compare methods on the same test set.
+
+\subsection{Residual diagnostics}
+
+\term{The four properties of good residuals.} (Lecture 7)
+\begin{enumerate}
+  \item \textbf{Uncorrelated} (essential). If they are correlated, there is information left that the method did not use.
+  \item \textbf{Zero mean} (essential). Otherwise the forecasts are biased (if the mean is $m$, just add $m$ to all forecasts).
+  \item Constant variance, \textbf{homoscedasticity} (nice to have). Seen in the time plot.
+  \item \textbf{Normally distributed} (nice to have). Seen in the histogram (bell shape).
+\end{enumerate}
+1 and 2 decide whether the method is good; 3 and 4 are needed for the simple normal prediction intervals.
+A method that fails 1 or 2 can be improved; one that passes them might still be improvable. The residuals are \emph{not} used to choose between methods: that is what the test set is for.
+
+\term{Why is the mean of the drift residuals exactly 0?} The residual is $(y_t - y_{t-1}) - \text{slope}$, and the slope is the average of the $y_t - y_{t-1}$. The average of ``a value minus its average'' is 0.
+
+\term{Box-Pierce test.} $Q = T \sum_{k=1}^{l} r_k^2$: the sum of the squared autocorrelations of the residuals, multiplied by $T$. Large $Q$ = autocorrelation.
+
+\term{Ljung-Box test.} A more accurate version: $Q^* = T(T+2)\sum_{k=1}^{l} \frac{r_k^2}{T-k}$.
+\begin{itemize}
+  \item Tests the first $l$ autocorrelations \emph{together}, instead of looking at each bar separately (with 20 bars, one may be outside the bounds just by chance).
+  \item $l = 10$ for non-seasonal data, $l = 2m$ for seasonal data ($2 \times 4 = 8$ for GDP), but at most $T/5$ (not a problem here: with 259, 83 and 103 residuals, $T/5$ is about 51, 16 and 20).
+  \item \textbf{Null hypothesis $H_0$: the residuals are white noise} (no autocorrelation up to lag $l$).
+        If $H_0$ is true, $Q^*$ follows a $\chi^2$ distribution with $l$ degrees of freedom, so the 5\% cut-off is 18.31 for $l = 10$ and 15.51 for $l = 8$.
+  \item $p \ge 0.05$: no evidence against $H_0$, the residuals look like white noise (NVIDIA $Q^* = 12.5 < 18.31$; VIX $12.8 < 18.31$).
+        $p < 0.05$: reject $H_0$, the residuals are autocorrelated (GDP $197.8 \gg 15.51$).
+  \item Note: the lecture slide words the hypothesis differently (``significantly different from white noise''), but the decision rule is the same: high $p$ $\Rightarrow$ white noise.
+\end{itemize}
+
+\term{p-value.} The probability of getting a test statistic at least this large \emph{if $H_0$ were true}. $p = 0.25$ for NVIDIA: residuals that really are white noise would give a $Q^*$ this large 25\% of the time,
+so nothing unusual. $p < 0.001$ for GDP: practically impossible for white noise.
+
+\term{Prediction interval.} (not asked, but related) A range in which the future value should lie with a given probability, e.g.\ 95\%: $\hat y_{T+h} \pm 1.96\,\hat\sigma_h$.
+For naive, $\hat\sigma_h = \hat\sigma_1\sqrt h$: the interval widens with the horizon. These formulas assume uncorrelated, normal residuals with constant variance, which is why properties 3 and 4 matter.
+
+% =====================================================================
+\section{My decisions and why}
+
+\begin{itemize}
+  \item \textbf{Same three series}, one variable per multivariate dataset (NVIDIA price, VIX mean), plus GDP not seasonally adjusted as the seasonal series.
+  \item \textbf{Features on the original data} (not logged), exactly as \texttt{feat\_acf} does: $r_k$ for lags 1--10 of the data and of its two differences; \texttt{season\_acf1} $= r_4$ for GDP.
+  \item \textbf{STL with \texttt{robust=True}} for GDP, as in the lecture's Python code and Assignment 3. Effect: $F_S = 0.59$ (non-robust: 0.79).
+  \item \textbf{LOESS trend for NVIDIA and VIX}, because without a season STL only does LOESS for the trend; window about two years (STL's default trend window for a yearly season).
+        NVIDIA hardly depends on it (0.97--0.98); VIX does more (0.26--0.48) but stays weak.
+  \item \textbf{Test sets of whole years}, close to 20\%: 52 weeks, 24 months, 16 quarters. For GDP the exact 80/20 cut would end training on the COVID low (91.4), so the cut was moved to after the recovery.
+  \item \textbf{Methods}: seasonal naive only for GDP (the others have no season). The mean is kept for NVIDIA as a reference, as in the lecture's Google example, even though it cannot follow a trend.
+  \item \textbf{Four measures}: RMSE and MAE (scale dependent), MAPE and MASE (scale independent). The best method is the one with the lowest MASE; in all three cases all four measures agree.
+  \item \textbf{MASE scaling}: naive one-step error for NVIDIA and VIX, seasonal naive one-step error for GDP (as on the lecture slide).
+  \item \textbf{Ljung-Box lag}: 10 for NVIDIA and VIX, $2m = 8$ for GDP (lecture rule).
+\end{itemize}
+
+% =====================================================================
+\section{Likely questions, with answers}
+
+\term{Why 6 features for NVIDIA and VIX but 7 for GDP?} The 7th, \texttt{season\_acf1}, is the autocorrelation at the first seasonal lag; it only exists for a seasonal series.
+
+\term{Why is \texttt{season\_acf1} the ACF at lag 4 and not the ACF of the seasonally differenced data?} That is the definition on the lecture slide (``the autocorrelation coefficient at the first seasonal lag'') and in R's \texttt{feat\_acf}.
+(The lecture's Python notebook computes something else under a similar name, the $r_1$ of the seasonal difference; I followed the slide.)
+
+\term{What does \texttt{acf10} = 8.85 mean?} The first ten autocorrelations are all close to 1 (their squares add up to almost 10): the series is very persistent, typical of a trend.
+
+\term{Why is \texttt{diff2\_acf1} negative for all three?} Over-differencing: differencing a series that is already (almost) noise gives $r_1 \approx -0.5$. One difference is enough for NVIDIA and VIX; GDP needs a seasonal difference instead.
+
+\term{GDP is obviously seasonal, why is $F_S$ only 0.59?} The seasonal effect is small (about $\pm 2$ points), and the COVID quarter puts a $-12.1$ in the remainder, which makes $\operatorname{Var}(R)$ large.
+Without robust STL, $F_S = 0.79$. Still clearly seasonal (the ACF and the residuals of drift show it).
+
+\term{How did you compute the trend strength without a season?} $y = T + R$; $T$ is a LOESS smooth (what STL does for the trend), $R = y - T$, and $F_T = 1 - \operatorname{Var}(R)/\operatorname{Var}(y)$.
+
+\term{Why not split exactly 80/20?} For GDP, 80/20 ends the training set on 2020 Q2, the COVID low: naive would forecast 91.4 for six years and seasonal naive would repeat the COVID year
+(with that split seasonal naive wins, and naive has a MASE of 9). The other sets are whole years close to 20\%: 17\% and 22\%.
+
+\term{Would the best method change with another split?} NVIDIA: drift in every split I tried (63, 104 weeks). GDP: drift for 16 or 20 quarters; seasonal naive only with the COVID cut.
+VIX: the three methods are close; with 22 or 36 months drift has the lowest MASE. VIX has no real trend, so naive is the more natural choice.
+
+\term{Why is the seasonal naive not the best for GDP, if GDP is seasonal?} It repeats the last year (2021 Q3--2022 Q2) for four years with no growth, while GDP kept growing: it is too low by 3.2 points on average.
+Drift's errors are only the seasonal swings ($\pm 2$--3), so on these four years it is more accurate.
+
+\term{If drift is the best for GDP, why is it not a good model?} The test set measures accuracy; the residuals measure whether the method used all the information.
+Drift has the right growth but ignores the season, so its residuals have big autocorrelation at lags 4, 8, 12, \dots\ and Ljung-Box rejects white noise ($p < 0.001$). A method that combines both would be better.
+
+\term{How would you improve the GDP model?} Combine drift for the trend and seasonal naive for the season: e.g.\ STL decomposition, drift on the seasonally adjusted series, seasonal naive on the seasonal component, then add them
+(forecasting with decomposition, Lecture 7). Later in the course: ETS or ARIMA models with seasonality.
+
+\term{NVIDIA's residuals pass the test, but the variance grows. Is it still a good model?} Yes, in the Lecture 7 sense: uncorrelated and zero mean are the essential properties. The growing variance only means that normal prediction intervals would be wrong; a log transformation would help.
+
+\term{Why is the MASE of drift for NVIDIA 3.67, above 1, if it is the best?} The MASE scale is the one-step naive error on the training data (\$2.99); the test errors are up to 52 weeks ahead, so they are bigger. It is used to compare methods: 3.67 vs 5.12 (naive) vs 46 (mean).
+
+\term{What is the difference between RMSE and MAE?} Both are average error sizes in the units of the data; RMSE squares the errors first, so large errors count more. For VIX the spikes make the RMSEs of the three methods almost equal, while MAE separates them better.
+
+\term{Why use both scale-dependent and scale-independent measures?} Scale-dependent ones (RMSE, MAE) are easy to read (``11 dollars off on average''); scale-independent ones (MAPE, MASE) can be compared across series. The assignment asks for at least one of each.
+
+\term{What exactly does the Ljung-Box test test?} Whether the first $l$ autocorrelations of the residuals, taken together, are bigger than what white noise would give. $H_0$: white noise. $p \ge 0.05$: white noise.
+
+\term{Why $l = 10$ and $l = 8$?} The rule from the lecture: 10 for non-seasonal data, $2m$ for seasonal data, at most $T/5$.
+
+\term{Are the fitted values of drift real forecasts?} No: the slope uses the whole training set. For naive (VIX) they are, because naive has no parameters.
+
+\term{What is the difference between a residual and a forecast error?} Residual: training set, one step ahead. Forecast error: test set, any horizon.
+
+\term{Why are the NVIDIA and GDP fitted lines just the data shifted?} Because both the naive and the drift fitted value is the previous value (plus the slope for drift): $\hat y_t = y_{t-1} + c$.
+
+% =====================================================================
+\section{Cheat sheet: all key numbers}
+
+\begin{center}\footnotesize
+\begin{tabularx}{\textwidth}{@{}lYYY@{}}
+\toprule
+ & NVIDIA price (weekly) & VIX mean (monthly) & GDP NSA (quarterly) \\
+\midrule
+Observations                     & 312 (Oct 2020--Oct 2026) & 108 (Oct 2017--Sep 2026) & 120 (1996 Q3--2026 Q2) \\
+\texttt{acf1} / \texttt{acf10}               & 0.99 / 8.85  & 0.67 / 0.88   & 0.93 / 6.17 \\
+\texttt{diff1\_acf1} / \texttt{diff1\_acf10} & $-0.15$ / 0.11 & $-0.13$ / 0.13 & $-0.55$ / 2.23 \\
+\texttt{diff2\_acf1} / \texttt{diff2\_acf10} & $-0.53$ / 0.37 & $-0.47$ / 0.32 & $-0.75$ / 3.63 \\
+\texttt{season\_acf1}            & ---          & ---           & 0.85 \\
+$F_T$ / $F_S$                    & 0.97 / ---   & 0.38 / ---    & 0.99 / 0.59 \\
+\midrule
+Training set                     & 260 weeks, to 3 Oct 2025 & 84 months, to Sep 2024 & 104 quarters, to 2022 Q2 \\
+Test set                         & 52 weeks (17\%) & 24 months (22\%) & 16 quarters (13\%) \\
+Mean / last value / slope        & 59.10 / 187.17 / 0.67 & 19.60 / 17.77 / 0.09 & 93.07 / 110.32 / 0.36 \\
+\midrule
+RMSE: mean, naive, (snaive,) drift  & 139.2, 19.9, 13.7 & 3.86, 3.76, 3.86 & 19.3, 2.80, 3.55, 1.94 \\
+MAE                                 & 138.1, 15.3, 11.0 & 2.98, 2.41, 2.81 & 19.2, 2.21, 3.20, 1.74 \\
+MAPE (\%)                           & 69.8, 7.4, 5.8    & 16.0, 11.6, 14.5 & 17.1, 1.9, 2.8, 1.5 \\
+MASE                                & 46.1, 5.12, 3.67  & 0.95, 0.77, 0.90 & 8.09, 0.93, 1.35, 0.73 \\
+\textbf{Best}                       & \textbf{drift} & \textbf{naive} & \textbf{drift} \\
+\midrule
+Residual mean                    & 0.00 & 0.09 & 0.00 \\
+Residual ACF                     & first 10 inside; 6/52 just outside & all 24 inside & all 20 outside (lags 4, 8, \dots\ $\approx 0.6$) \\
+Ljung-Box $l$, $Q^*$, $p$        & 10, 12.5, 0.25 & 10, 12.8, 0.23 & 8, 197.8, $< 0.001$ \\
+5\% cut-off for $Q^*$            & 18.31 & 18.31 & 15.51 \\
+Constant variance / normal?      & no / no (tails) & no / no (March 2020) & roughly / no (two humps) \\
+\textbf{Good model?}             & \textbf{yes} & \textbf{yes} & \textbf{no} (season left) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\end{document}

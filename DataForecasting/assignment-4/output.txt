@@ -1,0 +1,96 @@
+
+====================================================================================================
+1. NVIDIA weekly adjusted close   (312 observations, 2020-10-16 to 2026-10-02)
+saved figures/1a_nvda_features.png
+a. autocorrelation features: {'acf1': 0.988, 'acf10': 8.846, 'diff1_acf1': -0.147, 'diff1_acf10': 0.114, 'diff2_acf1': -0.526, 'diff2_acf10': 0.369}
+saved figures/1b_nvda_strength.png
+b. trend strength F_T = 0.975
+c. training set 2020-10-16 to 2025-10-03 (260), test set 2025-10-10 to 2026-10-02 (52, 17%)
+          RMSE      MAE    MAPE    MASE
+mean   139.174  138.105  69.806  46.116
+naive   19.927   15.325   7.379   5.117
+drift   13.697   10.996   5.838   3.672
+   lowest value of each measure: {'RMSE': 'drift', 'MAE': 'drift', 'MAPE': 'drift', 'MASE': 'drift'}   ->  best method: drift
+   training: mean = 59.10, last value y_T = 187.17, drift slope = 0.670 USD per period; test mean = 197.21
+saved figures/1c_nvda_forecasts.png
+saved figures/1d_nvda_residuals.png
+d. drift residuals: mean = -0.000, std = 4.880, Ljung-Box l = 10: Q* = 12.53, p = 0.2510
+   residual ACF r1..r12: [-0.11 -0.01  0.06  0.11 -0.    0.02 -0.06 -0.05  0.05 -0.1   0.13 -0.04]
+saved figures/1e_nvda_fitted.png
+
+====================================================================================================
+2. VIX monthly mean   (108 observations, 2017-10-01 to 2026-09-01)
+saved figures/2a_vix_features.png
+a. autocorrelation features: {'acf1': 0.665, 'acf10': 0.877, 'diff1_acf1': -0.131, 'diff1_acf10': 0.129, 'diff2_acf1': -0.469, 'diff2_acf10': 0.321}
+saved figures/2b_vix_strength.png
+b. trend strength F_T = 0.381
+c. training set 2017-10-01 to 2024-09-01 (84), test set 2024-10-01 to 2026-09-01 (24, 22%)
+        RMSE    MAE    MAPE   MASE
+mean   3.855  2.977  15.956  0.951
+naive  3.759  2.407  11.605  0.769
+drift  3.861  2.807  14.545  0.897
+   lowest value of each measure: {'RMSE': 'naive', 'MAE': 'naive', 'MAPE': 'naive', 'MASE': 'naive'}   ->  best method: naive
+   training: mean = 19.60, last value y_T = 17.77, drift slope = 0.092 index points per period; test mean = 18.48
+saved figures/2c_vix_forecasts.png
+saved figures/2d_vix_residuals.png
+d. naive residuals: mean = 0.092, std = 5.667, Ljung-Box l = 10: Q* = 12.84, p = 0.2327
+   residual ACF r1..r12: [-0.13 -0.2  -0.01 -0.1  -0.08  0.01  0.16 -0.05 -0.09  0.18 -0.1  -0.04]
+saved figures/2e_vix_fitted.png
+
+====================================================================================================
+3. Euro-area real GDP (NSA)   (120 observations, 1996-07-01 to 2026-04-01)
+saved figures/3a_gdp_features.png
+a. autocorrelation features: {'acf1': 0.926, 'acf10': 6.169, 'diff1_acf1': -0.548, 'diff1_acf10': 2.229, 'diff2_acf1': -0.748, 'diff2_acf10': 3.63, 'season_acf1': 0.846}
+saved figures/3b_gdp_strength.png
+b. trend strength F_T = 0.986,  seasonal strength F_S = 0.595
+c. training set 1996-07-01 to 2022-04-01 (104), test set 2022-07-01 to 2026-04-01 (16, 13%)
+                  RMSE     MAE    MAPE   MASE
+mean            19.341  19.240  17.106  8.090
+naive            2.802   2.205   1.939  0.927
+seasonal naive   3.548   3.204   2.840  1.347
+drift            1.940   1.735   1.549  0.730
+   lowest value of each measure: {'RMSE': 'drift', 'MAE': 'drift', 'MAPE': 'drift', 'MASE': 'drift'}   ->  best method: drift
+   training: mean = 93.07, last value y_T = 110.32, drift slope = 0.357 index points per period; test mean = 112.31
+saved figures/3c_gdp_forecasts.png
+saved figures/3d_gdp_residuals.png
+d. drift residuals: mean = -0.000, std = 3.173, Ljung-Box l = 8: Q* = 197.81, p = 0.0000
+   residual ACF r1..r12: [-0.54  0.24 -0.44  0.66 -0.48  0.22 -0.42  0.61 -0.47  0.3  -0.47  0.62]
+saved figures/3e_gdp_fitted.png
+
+====================================================================================================
+Summary
+Autocorrelation features:
+             NVIDIA    VIX    GDP
+acf1          0.988  0.665  0.926
+acf10         8.846  0.877  6.169
+diff1_acf1   -0.147 -0.131 -0.548
+diff1_acf10   0.114  0.129  2.229
+diff2_acf1   -0.526 -0.469 -0.748
+diff2_acf10   0.369  0.321  3.630
+season_acf1     NaN    NaN  0.846
+Strength: {'NVIDIA': (0.975, None), 'VIX': (0.381, None), 'GDP': (0.986, 0.595)}
+Best methods: {'NVIDIA': 'drift', 'VIX': 'naive', 'GDP': 'drift'}
+
+Checks quoted in the report
+GDP     STL remainder 2020 Q1-Q3: [-1.4, -12.1, -0.0]
+GDP     non-robust STL: F_T = 0.994, F_S = 0.795
+NVIDIA  F_T with a LOESS window of 53 weeks: 0.981
+NVIDIA  F_T with a LOESS window of 101 weeks: 0.975
+NVIDIA  F_T with a LOESS window of 157 weeks: 0.972
+VIX     F_T with a LOESS window of 13 months: 0.482
+VIX     F_T with a LOESS window of 23 months: 0.381
+VIX     F_T with a LOESS window of 37 months: 0.263
+GDP     an exact 80/20 split would end the training set on 2020-04-01 with y_T = 91.407
+NVIDIA  drift residuals, std per year: {2020: 0.9, 2021: 1.2, 2022: 1.5, 2023: 2.1, 2024: 7.2, 2025: 8.7}
+VIX     naive residuals, largest: 2020-03-01 38.1  smallest: 2020-04-01 -16.3
+GDP     drift residuals, average per quarter: {1: -4.13, 2: 1.61, 3: -0.21, 4: 2.71}
+GDP     mean forecast error y - ŷ on the test set: {'mean': 19.24, 'naive': 1.99, 'seasonal naive': 3.2, 'drift': -1.04}
+GDP     seasonal naive forecast (repeats 2021 Q3-2022 Q2): [107.5, 111.2, 107.5, 110.3]
+
+Other splits (not used): best method by MASE and by RMSE
+  NVIDIA test = last  63: MASE -> drift          RMSE -> drift          (MASE: {'mean': 47.68, 'naive': 7.5, 'drift': 2.82})
+  NVIDIA test = last 104: MASE -> drift          RMSE -> drift          (MASE: {'mean': 62.38, 'naive': 22.74, 'drift': 11.22})
+  VIX    test = last  22: MASE -> drift          RMSE -> mean           (MASE: {'mean': 0.98, 'naive': 0.85, 'drift': 0.8})
+  VIX    test = last  36: MASE -> drift          RMSE -> drift          (MASE: {'mean': 1.23, 'naive': 0.86, 'drift': 0.71})
+  GDP    test = last  20: MASE -> drift          RMSE -> drift          (MASE: {'mean': 8.56, 'naive': 2.68, 'seasonal naive': 3.58, 'drift': 1.17})
+  GDP    test = last  24: MASE -> seasonal naive RMSE -> seasonal naive (MASE: {'mean': 8.73, 'naive': 8.99, 'seasonal naive': 4.29, 'drift': 7.87})

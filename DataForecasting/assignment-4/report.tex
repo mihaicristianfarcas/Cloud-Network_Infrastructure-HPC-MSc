@@ -1,0 +1,360 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}  % compiled with XeLaTeX (tectonic); the main font stays Latin Modern
+% The code uses a few symbols (≤ ≥ → × ± √ ≈ ŷ ² Σ) in comments and plot titles: DejaVu Sans Mono has them.
+\setmonofont{DejaVuSansMono.ttf}[Scale=MatchLowercase, BoldFont=DejaVuSansMono-Bold.ttf]
+\usepackage[margin=22mm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlist[itemize]{topsep=2pt, itemsep=2pt, parsep=0pt}
+\lstset{language=Python, basicstyle=\ttfamily\footnotesize, breaklines=true,
+        commentstyle=\color{gray}, stringstyle=\color{teal!70!black}, columns=fullflexible, showstringspaces=false}
+
+% A figure that always stays exactly where it is written.
+\newcommand{\plot}[2][\textwidth]{\begin{center}\includegraphics[width=#1]{figures/#2.png}\end{center}}
+
+\begin{document}
+
+{\Large\bfseries Assignment 4: Time series features, baseline forecasts and residual diagnostics}\par
+{\small Data Forecasting. Python (pandas, matplotlib, statsmodels); the full code is in the appendix and in \texttt{analysis.py}.}
+
+\section*{Before we start}
+
+The three series are the ones from Assignments 1--3 (same CSV files). From each multivariate dataset one series is used:
+\begin{enumerate}[topsep=2pt, itemsep=2pt]
+  \item NVIDIA weekly adjusted close price, 312 weeks (Oct 2020 to Oct 2026). Multivariate dataset (price and volume). Not seasonal.
+  \item VIX monthly mean close, 108 months (Oct 2017 to Sep 2026). Multivariate dataset (S\&P 500, VIX mean, VIX max). Not seasonal.
+  \item Euro-area real GDP index, not seasonally adjusted, 120 quarters (1996 Q3 to 2026 Q2). \textbf{Seasonal}, period $m = 4$.
+\end{enumerate}
+
+\textbf{Autocorrelation features} (Lecture 6, \texttt{feat\_acf} in R). $r_k$ is the autocorrelation at lag $k$.
+\begin{itemize}
+  \item \texttt{acf1} $= r_1$, and \texttt{acf10} $= r_1^2 + \dots + r_{10}^2$ (how much autocorrelation there is in total; 0 = none, 10 = the maximum).
+  \item The same two values for the first difference $y_t - y_{t-1}$ (\texttt{diff1\_acf1}, \texttt{diff1\_acf10})
+        and for the second difference, the difference of the difference (\texttt{diff2\_acf1}, \texttt{diff2\_acf10}). That makes 6 features.
+  \item For a seasonal series also \texttt{season\_acf1} $= r_m$, the autocorrelation at the first seasonal lag (here $r_4$). That makes 7.
+\end{itemize}
+
+\textbf{Strength of trend and seasonality} (Lecture 6), from the decomposition $y_t = T_t + S_t + R_t$:
+\[
+F_T = \max\Bigl(0,\ 1 - \frac{\operatorname{Var}(R_t)}{\operatorname{Var}(T_t + R_t)}\Bigr), \qquad
+F_S = \max\Bigl(0,\ 1 - \frac{\operatorname{Var}(R_t)}{\operatorname{Var}(S_t + R_t)}\Bigr).
+\]
+If the remainder is small compared with the trend (or season), the strength is close to 1; if it is about as large, the strength is close to 0.
+For GDP the components come from a robust STL decomposition (as in the lecture code).
+NVIDIA and VIX have no season, so $y_t = T_t + R_t$ and $T_t + R_t$ is the data itself. STL would then only do its LOESS trend smoothing,
+so the trend is a LOESS smooth of the data, with the window STL uses by default for a yearly season (about two years: 101 weeks, 23 months).
+
+\textbf{Baseline methods} (Lectures 6--7), fitted on the training set only ($y_1, \dots, y_T$), forecast $h = 1, 2, \dots$ steps ahead:
+\begin{itemize}
+  \item \textbf{mean}: $\hat y_{T+h} = (y_1 + \dots + y_T)/T$.\quad \textbf{naive}: $\hat y_{T+h} = y_T$ (the last value).
+  \item \textbf{seasonal naive}: the last observed season, repeated ($\hat y_{T+h} = y_{T+h-m(k+1)}$). Only suitable for a seasonal series, so only used for GDP.
+  \item \textbf{drift}: $\hat y_{T+h} = y_T + h\,\frac{y_T - y_1}{T-1}$, the line through the first and the last observation, continued.
+\end{itemize}
+
+\textbf{Accuracy on the test set.} The forecast error is $e = y - \hat y$ on the test set.
+Scale dependent (in the units of the data): $\text{RMSE} = \sqrt{\text{mean}(e^2)}$ and $\text{MAE} = \text{mean}(|e|)$.
+Scale independent: $\text{MAPE} = \text{mean}(|100\,e/y|)$ in \%, and
+$\text{MASE} = \text{MAE} / \text{mean}|y_t - y_{t-1}|$ (training set), i.e.\ the test MAE divided by the average error of a one-step naive forecast on the training set;
+for the seasonal GDP the seasonal naive one is used, $\text{mean}|y_t - y_{t-4}|$. Lower is better for all four.
+
+\textbf{Train/test split.} The series is cut at one date: everything before is training, everything after is test. The test set is a whole number of years and about 20\% of the data
+(NVIDIA: the last 52 weeks, 17\%; VIX: the last 24 months, 22\%; GDP: the last 16 quarters, 13\%; the reason for GDP is explained in its section).
+
+\textbf{Residuals and the Ljung-Box test} (Lecture 7). Fitted value $\hat y_t$ = the method's forecast of $y_t$ from the previous values; residual $e_t = y_t - \hat y_t$ (training set).
+A good method leaves residuals that are \emph{uncorrelated} and have \emph{zero mean}. Constant variance and a normal distribution are nice to have (they are needed for the usual prediction intervals).
+The Ljung-Box test checks the first $l$ autocorrelations of the residuals together, with $l = 10$ for non-seasonal data and $l = 2m = 8$ for GDP:
+$Q^* = T(T+2)\sum_{k=1}^{l} r_k^2/(T-k)$. Null hypothesis: the residuals are white noise.
+$p \ge 0.05$: no evidence of autocorrelation (white noise); $p < 0.05$: the residuals are autocorrelated, so the method missed a pattern.
+
+% =====================================================================
+\newpage
+\section{NVIDIA weekly adjusted close price}
+
+\subsection*{Autocorrelation features}
+\plot{1a_nvda_features}
+\begin{center}\small
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+\texttt{acf1} & \texttt{acf10} & \texttt{diff1\_acf1} & \texttt{diff1\_acf10} & \texttt{diff2\_acf1} & \texttt{diff2\_acf10} \\
+\midrule
+0.99 & 8.85 & $-0.15$ & 0.11 & $-0.53$ & 0.37 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item Data: $r_1 = 0.99$ and \texttt{acf10} $= 8.85$ out of a possible 10. All 10 bars are close to 1: the typical picture of a strong trend.
+  \item First difference (the weekly change): almost no autocorrelation left (\texttt{acf10} $= 0.11$, $r_1 = -0.15$ just outside the bounds).
+        One difference removes the trend; past weekly changes say very little about the next one.
+  \item Second difference: $r_1 = -0.53$ and \texttt{acf10} goes up again (0.37). Differencing a series that is already almost noise creates a negative $r_1$ (about $-0.5$),
+        a sign of \emph{over-differencing}: one difference is enough.
+  \item 6 features, since the series is not seasonal.
+\end{itemize}
+
+\subsection*{Strength of the trend}
+\plot{1b_nvda_strength}
+\begin{itemize}
+  \item $F_T = 0.97$: a very strong trend. The trend goes from about \$11 to \$222, while the remainder stays between about $-56$ and $+32$.
+  \item The value hardly depends on the LOESS window (0.98 with 1 year, 0.97 with 3 years).
+  \item No seasonality, so no $F_S$.
+\end{itemize}
+
+\subsection*{Baseline methods}
+Training set: Oct 2020 to 3 Oct 2025 (260 weeks). Test set: 10 Oct 2025 to 2 Oct 2026 (52 weeks).
+Suitable methods: mean, naive and drift (seasonal naive needs a season).
+\plot{1c_nvda_forecasts}
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Method & RMSE (USD) & MAE (USD) & MAPE (\%) & MASE \\
+\midrule
+mean  & 139.17 & 138.11 & 69.81 & 46.12 \\
+naive & 19.93  & 15.33  & 7.38  & 5.12 \\
+\textbf{drift} & \textbf{13.70} & \textbf{11.00} & \textbf{5.84} & \textbf{3.67} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item Mean: \$59.10, the average of five years in which the price grew more than tenfold, so it is far below every test value. Clearly not suitable for a trending series.
+  \item Naive: flat at the last price, \$187.17. Good for the first half of the test year, but the price then rose to \$234.
+  \item Drift: starts at \$187.17 and rises by \$0.67 per week (the average weekly change in the training set), reaching \$222 after 52 weeks. It follows the direction of the test data.
+  \item \textbf{Best: drift}, lowest on all four measures (both scale dependent and both scale independent).
+        Its MASE is above 1 because the test errors are up to 52 steps ahead, while the scale is a one-step error; MASE is used here to compare methods.
+\end{itemize}
+
+\subsection*{Residuals of the drift method}
+\plot{1d_nvda_residuals}
+\begin{itemize}
+  \item Fitted value $\hat y_t = y_{t-1} + 0.67$, so the residual is the weekly change minus 0.67.
+  \item Mean: 0.00. Zero by construction: the drift is exactly the average weekly change.
+  \item ACF: none of the first 10 bars is outside the bounds. 6 of the 52 bars are just outside (at most 0.17, all after lag 10), a little more than the 2--3 expected by chance.
+  \item \textbf{Ljung-Box} ($l = 10$): $Q^* = 12.5$, $p = 0.25 \ge 0.05$: the residuals are \textbf{white noise}.
+  \item Variance not constant: the residual standard deviation grows from about \$1 per week (2020--2021) to \$7--9 (2024--2025), because the price is ten times higher.
+        The histogram is peaked with long tails, so not normal.
+  \item Conclusion: uncorrelated and zero mean, so \textbf{a good model} in the sense of Lecture 7: it captured the information in the data.
+        The changing variance means that normal prediction intervals would be too wide early and too narrow late (a log transformation, as in Assignment 3, would help).
+\end{itemize}
+
+\subsection*{Fitted values}
+\plot{1e_nvda_fitted}
+\begin{itemize}
+  \item The fitted line is the training data moved one week to the right and up by \$0.67. It follows the price closely, but is always one week late at the turning points (zoom).
+  \item The slope is estimated from the whole training set, so these fitted values are not true forecasts (Lecture 7); for naive and seasonal naive they would be.
+\end{itemize}
+
+% =====================================================================
+\newpage
+\section{VIX monthly mean close}
+
+\subsection*{Autocorrelation features}
+\plot{2a_vix_features}
+\begin{center}\small
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+\texttt{acf1} & \texttt{acf10} & \texttt{diff1\_acf1} & \texttt{diff1\_acf10} & \texttt{diff2\_acf1} & \texttt{diff2\_acf10} \\
+\midrule
+0.67 & 0.88 & $-0.13$ & 0.13 & $-0.47$ & 0.32 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item Data: $r_1 = 0.67$, then the bars fall quickly and are inside the bounds from lag 8 on. \texttt{acf10} $= 0.88$ is ten times smaller than NVIDIA's:
+        VIX only ``remembers'' a few months. This is the ACF of a stationary series (KPSS said stationary in Assignment 3).
+  \item First difference: little autocorrelation ($r_1 = -0.13$, \texttt{acf10} $= 0.13$). Differencing is not needed, but does no harm either.
+  \item Second difference: $r_1 = -0.47$, over-differencing again.
+  \item 6 features (no seasonality: $r_{12} = -0.12$ in Assignment 3).
+\end{itemize}
+
+\subsection*{Strength of the trend}
+\plot{2b_vix_strength}
+\begin{itemize}
+  \item $F_T = 0.38$: a weak trend. The ``trend'' is not a long-term direction, only slow changes in the level: calm 2018--2019, nervous 2020--2022, calm again from 2023.
+  \item The remainder is large compared with these changes, mostly because of the spikes (March 2020: $+37$; April 2025: $+14$).
+  \item This value depends more on the window than NVIDIA's (0.48 with 13 months, 0.26 with 37 months), but it stays low.
+\end{itemize}
+
+\subsection*{Baseline methods}
+Training set: Oct 2017 to Sep 2024 (84 months). Test set: Oct 2024 to Sep 2026 (24 months). Suitable methods: mean, naive, drift.
+\plot{2c_vix_forecasts}
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Method & RMSE (points) & MAE (points) & MAPE (\%) & MASE \\
+\midrule
+mean  & 3.86 & 2.98 & 15.96 & 0.95 \\
+\textbf{naive} & \textbf{3.76} & \textbf{2.41} & \textbf{11.61} & \textbf{0.77} \\
+drift & 3.86 & 2.81 & 14.55 & 0.90 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item Mean: 19.6, pulled up by the nervous years 2020--2022. It is above most test values (median 17.2).
+  \item Naive: 17.8, the last value. Closest to the usual test level.
+  \item Drift: from 17.8 up to 20.0, because it connects the very calm Oct 2017 (10.1) with Sep 2024. VIX has no real trend, so this upward line has no basis.
+  \item No method can predict the spikes (April 2025: 32.0; March 2026: 25.6). They dominate the RMSE, which is why the three RMSE values are almost the same.
+  \item \textbf{Best: naive}, lowest on all four measures. The three methods are close, though: with a test set of 22 or 36 months instead of 24, drift has the lowest MASE.
+        Naive is also the natural choice for a series with no trend and only short memory.
+\end{itemize}
+
+\subsection*{Residuals of the naive method}
+\plot{2d_vix_residuals}
+\begin{itemize}
+  \item Fitted value $\hat y_t = y_{t-1}$, so the residual is simply the change from the previous month.
+  \item Mean: 0.09 points (the standard deviation is 5.7), so practically zero.
+  \item ACF: all 24 bars inside the bounds (largest $r_2 = -0.20$, bound $\pm 0.21$).
+  \item \textbf{Ljung-Box} ($l = 10$): $Q^* = 12.8$, $p = 0.23 \ge 0.05$: the residuals are \textbf{white noise}.
+  \item Not constant variance and not normal: one huge residual in March 2020 ($+38.1$, then $-16.3$ in April), and a long right tail in the histogram
+        (VIX jumps up quickly and comes down slowly).
+  \item Conclusion: uncorrelated and zero mean, so \textbf{a good model} in the sense of Lecture 7. Prediction intervals based on the normal distribution would not be reliable.
+\end{itemize}
+
+\subsection*{Fitted values}
+\plot{2e_vix_fitted}
+\begin{itemize}
+  \item The fitted line is the training data shifted one month to the right: each fitted value is the previous month's value. It reacts to every spike one month late (March 2020 is fitted only in April).
+  \item The naive method has no parameters, so these fitted values are true one-step forecasts.
+\end{itemize}
+
+% =====================================================================
+\newpage
+\section{Euro-area real GDP, not seasonally adjusted (quarterly)}
+
+\subsection*{Autocorrelation features}
+\plot{3a_gdp_features}
+\begin{center}\small
+\begin{tabular}{@{}ccccccc@{}}
+\toprule
+\texttt{acf1} & \texttt{acf10} & \texttt{diff1\_acf1} & \texttt{diff1\_acf10} & \texttt{diff2\_acf1} & \texttt{diff2\_acf10} & \texttt{season\_acf1} \\
+\midrule
+0.93 & 6.17 & $-0.55$ & 2.23 & $-0.75$ & 3.63 & 0.85 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item Data: $r_1 = 0.93$, \texttt{acf10} $= 6.17$: a strong trend, as for NVIDIA.
+  \item \texttt{season\_acf1} $= r_4 = 0.85$: the same quarter one year earlier is strongly related. In the original data the trend hides the season: $r_4$ is about as high as $r_3$, instead of lower.
+  \item First difference: a lot of autocorrelation is left (\texttt{acf10} $= 2.23$): big positive bars at lags 4 and 8 (0.69, 0.65) and negative ones at the odd lags.
+        This is the seasonality, which the first difference does not remove (Assignment 3: a seasonal difference was needed).
+  \item Second difference: even more (\texttt{acf10} $= 3.63$, $r_1 = -0.75$).
+  \item 7 features, since the series is seasonal.
+\end{itemize}
+
+\subsection*{Strength of trend and seasonality}
+\plot[0.92\textwidth]{3b_gdp_strength}
+\begin{itemize}
+  \item $F_T = 0.99$: a very strong trend (from 74 to 115, with dips in 2008--2009 and 2020).
+  \item $F_S = 0.59$: a clear but more moderate seasonality. The seasonal effect is only about $\pm 2$ points (Q1 low, Q4 high).
+  \item Robust STL puts the whole COVID drop into one remainder value ($-12.1$ in 2020 Q2). That single value makes $\operatorname{Var}(R_t)$ larger and so lowers $F_S$.
+        With a non-robust STL, which pushes part of COVID into the other components, $F_S = 0.79$ (and $F_T = 0.99$).
+\end{itemize}
+
+\subsection*{Baseline methods}
+Training set: 1996 Q3 to 2022 Q2 (104 quarters). Test set: 2022 Q3 to 2026 Q2 (16 quarters, four full years). Suitable methods: all four.
+
+Why not exactly 20\%: an 80/20 cut would end the training set on 2020 Q2, the COVID low (91.4). The naive method would forecast 91.4 for six years
+and the seasonal naive would repeat the COVID year. A 5-year test set ends training in 2021 Q2, whose last four quarters were still hit by lockdowns.
+So the cut is put after the recovery, which still leaves four seasonal cycles to test on.
+\plot{3c_gdp_forecasts}
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Method & RMSE (points) & MAE (points) & MAPE (\%) & MASE \\
+\midrule
+mean           & 19.34 & 19.24 & 17.11 & 8.09 \\
+naive          & 2.80  & 2.21  & 1.94  & 0.93 \\
+seasonal naive & 3.55  & 3.20  & 2.84  & 1.35 \\
+\textbf{drift} & \textbf{1.94} & \textbf{1.74} & \textbf{1.55} & \textbf{0.73} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item Mean: 93.1, far below the test values (trend). Naive: flat at 110.3, too low on average by 2.0.
+  \item Seasonal naive: repeats 2021 Q3 to 2022 Q2 (107.5, 111.2, 107.5, 110.3) for four years. It has the right saw-tooth shape but no growth, so it is too low by 3.2 on average.
+  \item Drift: from 110.3 up by 0.36 per quarter to 116.0. It has the right growth but no saw-tooth; its errors are the $\pm 2$--3 seasonal swings around the line.
+  \item \textbf{Best: drift}, lowest on all four measures. Over these four years the growth mattered more than the seasonality. Its MASE of 0.73 means that its test errors are smaller
+        than the average error of the seasonal naive method on the training set.
+\end{itemize}
+
+\subsection*{Residuals of the drift method}
+\plot{3d_gdp_residuals}
+\begin{itemize}
+  \item Fitted value $\hat y_t = y_{t-1} + 0.36$, so the residual is the quarterly change minus 0.36.
+  \item Mean: 0.00 (by construction, as for NVIDIA).
+  \item ACF: all 20 bars are outside the bounds. Large positive bars at lags 4, 8, 12, 16, 20 (about 0.6) and negative ones at the odd lags ($r_1 = -0.54$):
+        the seasonality is still in the residuals. Average residual per quarter: Q1 $-4.1$, Q2 $+1.6$, Q3 $-0.2$, Q4 $+2.7$.
+  \item \textbf{Ljung-Box} ($l = 8$): $Q^* = 197.8$, $p < 0.001$: the residuals are \textbf{not white noise}.
+  \item The histogram has two humps (the negative Q1 values and the positive Q2/Q4 values) and the COVID quarters ($-10.3$ in 2020 Q2, $+10.3$ in 2020 Q3).
+  \item Conclusion: \textbf{not a good model}. It is the best of the four baselines on the test set, but it ignores the seasonality, so it can be improved:
+        for example with a method that combines drift (for the trend) and seasonal naive (for the season), like the forecasting with decomposition from Lecture 7.
+\end{itemize}
+
+\subsection*{Fitted values}
+\plot{3e_gdp_fitted}
+\begin{itemize}
+  \item The fitted line is the data one quarter later, plus 0.36. It follows the trend, but the saw-tooth is one quarter out of step: the fitted Q1 value comes from the high Q4, so it is too high, and so on.
+  \item The zoom shows the same delay around COVID: the fitted value for 2020 Q3 is 91.8 (from 2020 Q2), while GDP had already recovered to 102.1.
+\end{itemize}
+
+% =====================================================================
+\newpage
+\section{Summary}
+
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & NVIDIA price & VIX mean & GDP (NSA) \\
+\midrule
+\texttt{acf1} / \texttt{acf10}               & 0.99 / 8.85  & 0.67 / 0.88   & 0.93 / 6.17 \\
+\texttt{diff1\_acf1} / \texttt{diff1\_acf10} & $-0.15$ / 0.11 & $-0.13$ / 0.13 & $-0.55$ / 2.23 \\
+\texttt{diff2\_acf1} / \texttt{diff2\_acf10} & $-0.53$ / 0.37 & $-0.47$ / 0.32 & $-0.75$ / 3.63 \\
+\texttt{season\_acf1}                        & ---          & ---           & 0.85 \\
+$F_T$ / $F_S$                                & 0.97 / ---   & 0.38 / ---    & 0.99 / 0.59 \\
+\midrule
+Methods compared                             & mean, naive, drift & mean, naive, drift & mean, naive, s.\ naive, drift \\
+Best method (all four measures)              & drift        & naive         & drift \\
+Test MASE of the best method                 & 3.67         & 0.77          & 0.73 \\
+Mean of its residuals                        & 0.00         & 0.09          & 0.00 \\
+Ljung-Box ($l$, $Q^*$, $p$)                  & 10, 12.5, 0.25 & 10, 12.8, 0.23 & 8, 197.8, $< 0.001$ \\
+Residuals white noise?                       & yes          & yes           & no (seasonality left) \\
+Good model?                                  & yes          & yes           & no \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+  \item The features tell the series apart: \texttt{acf1} and \texttt{acf10} are high for the two trending series (NVIDIA, GDP) and low for VIX;
+        after one difference almost nothing is left for NVIDIA and VIX, but a lot is left for GDP because of its season (\texttt{season\_acf1} $= 0.85$).
+        For all three, the second difference gives a strongly negative $r_1$ (over-differencing).
+  \item Trend strength agrees: very strong for NVIDIA and GDP (0.97, 0.99), weak for VIX (0.38). GDP's seasonality is clear but more moderate ($F_S = 0.59$), partly because of the COVID outlier.
+  \item The best baseline follows the main feature of each series: drift for the two trending series, naive for the series without trend.
+        In all three cases the best method won on both scale-dependent measures (RMSE, MAE) and on both scale-independent ones (MAPE, MASE).
+  \item The residual check is a separate question from the accuracy check. For NVIDIA and VIX the best method also leaves white-noise residuals, so it captured what it could.
+        For GDP the best method still leaves the whole seasonal pattern in its residuals, so a better model exists: one that handles trend and seasonality together.
+\end{itemize}
+
+% =====================================================================
+\newpage
+\appendix
+\section*{Appendix: code}
+
+How to run, from the assignment folder:
+\begin{itemize}
+  \item \texttt{pip install -r requirements.txt}
+  \item \texttt{python analysis.py}
+\end{itemize}
+The script reads the three CSV files, prints all the numbers used above and saves all the plots in \texttt{figures/}.
+
+\subsection*{\texttt{analysis.py}}
+\lstinputlisting{analysis.py}
+
+\subsection*{Output of \texttt{analysis.py}}
+\lstinputlisting[language={}]{output.txt}
+
+\end{document}
